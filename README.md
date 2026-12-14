@@ -37,7 +37,7 @@ scripts/patch_android.py CI 里给安卓工程加麦克风权限等
 | Secret | `STT_API_KEY` | Soniox 的 API key |
 | Secret | `APP_TOKEN` | 自己随便定一串字符，App 和后端共用，防盗用 |
 | Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare 的 API token（用 “Edit Cloudflare Workers” 模板） |
-| Variable | `API_BASE` | 后端地址，部署后得到，形如 `https://life-story-api.xxx.workers.dev` |
+| Variable | `API_BASE` | 可不填，默认 `https://life-story-api.haihuang-work.workers.dev` |
 
 1. 填好前四个 Secret，到 **Actions → Deploy backend → Run workflow** 部署后端，日志最后会给出网址。
 2. 把网址填进 Variable `API_BASE`。

@@ -40,7 +40,7 @@ jobs:
       - name: 编译 APK
         run: >
           flutter build apk --release
-          --dart-define=API_BASE=${{ vars.API_BASE }}
+          --dart-define=API_BASE=${{ vars.API_BASE || 'https://life-story-api.haihuang-work.workers.dev' }}
           --dart-define=APP_TOKEN=${{ secrets.APP_TOKEN }}
 
       - name: 改名
