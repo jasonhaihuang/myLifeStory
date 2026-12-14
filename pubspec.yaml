@@ -1,0 +1,24 @@
+name: life_story
+description: 人生故事 —— 陪长辈聊一生，写成“真实”与“如果”两段人生的书。
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  record: ^6.1.1
+  path_provider: ^2.1.5
+  http: ^1.2.2
+  shared_preferences: ^2.3.3
+  flutter_tts: ^4.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

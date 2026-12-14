@@ -1,0 +1,13 @@
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.iml
+.idea/
+.vscode/
+android/
+ios/
+pubspec.lock
+worker/node_modules/
+worker/.wrangler/
+.dev.vars

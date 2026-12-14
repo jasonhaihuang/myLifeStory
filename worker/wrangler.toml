@@ -1,0 +1,16 @@
+name = "life-story-api"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+# 转写服务（OpenAI 兼容接口）。默认 SiliconFlow 的 SenseVoice，中文和方言识别好、速度快。
+STT_BASE_URL = "https://api.siliconflow.cn/v1"
+STT_MODEL = "FunAudioLLM/SenseVoiceSmall"
+# 采访用快模型，写故事用强模型
+CHAT_MODEL = "claude-haiku-5-5"
+STORY_MODEL = "claude-sonnet-5-5"
+
+# 以下三个用 `npx wrangler secret put 名字` 设置，不要写在这里：
+#   ANTHROPIC_API_KEY  Claude 的 API key
+#   STT_API_KEY        转写服务的 key
+#   APP_TOKEN          自己随便定一串字符，App 里填同一串，防止别人盗用接口
