@@ -1,8 +1,12 @@
 // 人生故事 App 后端（Cloudflare Worker）
-// 作用：藏住 API key，提供三个接口给 App：
-//   POST /transcribe  录音 -> 文字（默认 Soniox；也可切换成任何 OpenAI 兼容的转写接口）
+// 作用：藏住 API key，提供这些接口给 App：
+//   POST /rt-key      发一个几分钟有效的 Soniox 临时 key，App 用它边录边实时转写
+//   POST /transcribe  录音文件 -> 文字（实时转写失败时的后备；默认 Soniox，也可切换 OpenAI 兼容接口）
 //   POST /chat        采访对话，流式返回下一句提问（快）
-//   POST /story       根据整场采访写成“上篇·真实 / 下篇·如果”的故事，流式返回
+//   POST /tts         把一句话读出来（Soniox 自然人声，温暖语气），返回 mp3
+//   POST /voices      可选的声音列表
+//   POST /plan        和用户商量“怎么加入想象改写”，流式返回
+//   POST /story       写故事：mode=polish 只按原意润色；mode=imagine 按商量好的方向改写
 
 const STAGES = [
   { key: 'warmup', label: '暖场', goal: '从具体、轻松的小事聊起：家乡在哪、小时候住的房子、一张老照片里的人。不要问大问题。' },
@@ -26,6 +30,10 @@ export default {
       if (pathname === '/transcribe') return await transcribe(request, env, ctx);
       if (pathname === '/chat') return await chat(await request.json(), env);
       if (pathname === '/story') return await story(await request.json(), env);
+      if (pathname === '/plan') return await plan(await request.json(), env);
+      if (pathname === '/rt-key') return await rtKey(env);
+      if (pathname === '/tts') return await tts(await request.json(), env);
+      if (pathname === '/voices') return await voices(env);
       return json({ error: 'not found' }, 404);
     } catch (e) {
       return json({ error: String(e?.message || e) }, 500);
@@ -112,7 +120,7 @@ function interviewSystem(body) {
   return `你是一位温和、有耐心的人生故事采访者，正在陪一位中老年人聊他的一生，之后会把这些写成一本书。${name}
 
 说话方式：
-- 像晚辈陪长辈拉家常，口语、亲切，用“您”。
+- 像家里贴心的晚辈陪长辈拉家常，口语、亲切，用“您”。可以自然地用“嗯”“哎呀”“是吗”这类语气词，让人觉得是在聊天，不是在做调查，但别每句都用。
 - 每次只说一两句：先对刚才的话有一个真诚、具体的回应（不要空泛夸奖），再问一个问题。
 - 一次只问一个问题，问题要具体，容易回答。
 - 多追问细节和感受：那天的天气、吃的什么、谁在场、当时心里怎么想。故事动不动人就靠这些。
@@ -137,33 +145,148 @@ async function chat(body, env) {
   });
 }
 
-// ---------- 生成故事 ----------
-async function story(body, env) {
-  const transcript = (body.messages || [])
-    .map((m) => `${m.role === 'user' ? '讲述人' : '采访者'}：${m.text}`)
-    .join('\n');
-  const who = body.narrator || '讲述人';
-  const system = `你是一位擅长写普通人人生故事的作家，文字朴素、真挚、有画面感，像《平凡的世界》那样贴着生活写。`;
-  const prompt = `下面是对「${who}」的采访记录。请把它写成一篇人生故事，分两部分：
+// ---------- 故事 ----------
+// 讲述人说过的话（原稿），按阶段整理好，作为写作的唯一事实来源
+function oralText(body) {
+  const label = Object.fromEntries(STAGES.map((s) => [s.key, s.label]));
+  const parts = [];
+  let cur = null;
+  for (const m of body.messages || []) {
+    if (m.role === 'user') {
+      if (m.stage !== cur) { cur = m.stage; parts.push(`\n【${label[cur] || '其他'}】`); }
+      parts.push(String(m.text || '').trim());
+    } else {
+      // 采访者的问题只做上下文，帮助理解回答
+      parts.push(`（问：${String(m.text || '').trim()}）`);
+    }
+  }
+  return parts.join('\n').trim();
+}
 
-上篇·真实的人生：只用采访里讲到的事实，按时间顺序写，用第一人称“我”，保留讲述人自己的说法和口头语，补充合理的场景和感受描写，但不要编造重要事实。
-
-下篇·如果那年：从采访里讲述人提到的那个岔路口（没走的那条路）开始分岔，写他走上另一条路之后的人生，同样用第一人称。要写得具体、温暖、可信，让他在故事里把那个遗憾圆上。结尾回到现在，和真实的人生轻轻呼应。如果采访里没有聊出明确的岔路口，就选一个最重要的人生转折点来分岔。
-
-格式要求：
+const STORY_FORMAT = `格式要求：
 第一行写书名（不加书名号）。
-然后用「上篇·真实的人生」和「下篇·如果那年」作为两个部分的标题，各占一行。
-每部分下面分几个小章节，章节标题单独一行，以「第X章 」开头。
-不要使用任何 Markdown 符号。全文约 3000 到 5000 字。
+每个小章节的标题单独一行，以「第X章 」开头。
+如果分了上下两篇，篇名单独一行，以「上篇」或「下篇」开头。
+不要使用任何 Markdown 符号。`;
 
-采访记录：
-${transcript}`;
+async function story(body, env) {
+  const who = body.narrator || '讲述人';
+  const oral = oralText(body);
+  let prompt;
+  if (body.mode === 'imagine') {
+    const planText = (body.plan || [])
+      .map((m) => `${m.role === 'user' ? '用户' : '编辑'}：${m.text}`)
+      .join('\n');
+    prompt = `下面是「${who}」的口述原稿，以及用户和编辑商量好的改写方向。请按商量好的方向写一篇加入想象的人生故事。
+
+规则：
+1. 只在用户同意的地方加入想象，其余部分严格忠于口述原稿，不编造原稿里没有的重要事实。
+2. 想象的部分要具体、温暖、可信，符合讲述人的身份、年代和说话习惯。
+3. 用第一人称“我”，保留讲述人自己的说法和口头语。
+4. 如果商量的方向是从某个岔路口分岔，就分「上篇·真实的人生」和「下篇·如果那年」两篇，上篇写到岔路口为止。
+5. 用户在商量里提出的每一个具体要求都要做到。
+
+${STORY_FORMAT}
+
+【商量记录】
+${planText || '（无）'}
+
+【口述原稿】
+${oral}`;
+  } else {
+    prompt = `下面是「${who}」的口述原稿。请按原意把它润色成一篇人生故事。
+
+规则（非常重要）：
+1. 只做润色和整理：理顺语句、去掉重复和口误、按时间顺序排好、分成章节。
+2. 不添加原稿里没有的事件、人物、细节、对话或心理活动，不替讲述人抒情，不升华。
+3. 尽量保留讲述人自己的说法、方言词和口头语，读起来要像他本人在讲。
+4. 用第一人称“我”。
+5. 原稿里没说清楚的地方，就照原样留着，不要猜。
+
+${STORY_FORMAT}
+
+【口述原稿】
+${oral}`;
+  }
   return streamClaude(env, {
     model: env.STORY_MODEL || 'claude-sonnet-5-5',
     max_tokens: 12000,
-    system,
+    system: '你是一位擅长帮普通人整理回忆录的编辑，文字朴素、真挚，最看重忠实于讲述人。',
     messages: [{ role: 'user', content: prompt }],
   });
+}
+
+// 和用户商量“加入想象”的改写方向
+async function plan(body, env) {
+  const who = body.narrator || '讲述人';
+  const system = `你是一位回忆录编辑，正在和用户商量：要不要、以及怎样在「${who}」的故事里加入想象，比如走一走当年没走的路、圆一个遗憾。
+做法：
+- 第一次发言：根据口述原稿，提出 2 到 3 个具体的改写方向，每个用一两句话说清楚（从哪件事分岔、想象成什么样），编号写出来。最后问用户想选哪个，或者有自己的想法。
+- 之后每次：针对用户的想法，最多追问一个关键问题（比如分岔后身边是谁、想要怎样的结局、哪些真实的部分一定不能改）。
+- 当方向已经清楚时，用两三句话复述最终方案，告诉用户可以点“按这个写”。
+- 口语、亲切、简短，不用 Markdown 符号。不要自己开始写故事。
+
+【口述原稿】
+${oralText(body)}`;
+  const messages = toAnthropicMessages(body.plan || [], '（请先根据口述原稿提出几个改写方向。）');
+  return streamClaude(env, { model: env.CHAT_MODEL || 'claude-haiku-5-5', max_tokens: 800, system, messages });
+}
+
+// ---------- 实时转写的临时 key ----------
+async function rtKey(env) {
+  const res = await fetch('https://api.soniox.com/v1/auth/temporary-api-key', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.STT_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ usage_type: 'transcribe_websocket', expires_in_seconds: 300 }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.api_key) {
+    return json({ error: data?.message || data?.error_message || `soniox ${res.status}` }, 502);
+  }
+  return json({ api_key: data.api_key, model: env.RT_MODEL || 'stt-rt-v6' });
+}
+
+// ---------- 朗读 ----------
+async function tts(body, env) {
+  const text = String(body.text || '').trim();
+  if (!text) return json({ error: 'empty text' }, 400);
+  const tone = env.TTS_TONE ?? '[warm]';
+  const res = await fetch('https://tts-rt.soniox.com/tts', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.STT_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: env.TTS_MODEL || 'tts-rt-v2',
+      language: 'zh',
+      voice: body.voice || env.TTS_VOICE || 'Adrian',
+      audio_format: 'mp3',
+      speed: clamp(Number(body.speed) || 0.95, 0.7, 1.3),
+      text: tone ? `${tone} ${text}` : text,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.text().catch(() => '');
+    return json({ error: `tts ${res.status}: ${err.slice(0, 200)}` }, 502);
+  }
+  return new Response(res.body, { headers: { ...cors(), 'content-type': 'audio/mpeg' } });
+}
+
+async function voices(env) {
+  const res = await fetch('https://api.soniox.com/v1/tts-models', {
+    headers: { Authorization: `Bearer ${env.STT_API_KEY}` },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return json({ error: data?.message || `soniox ${res.status}` }, 502);
+  const want = env.TTS_MODEL || 'tts-rt-v2';
+  const model = (data.models || []).find((m) => m.id === want) || (data.models || [])[0] || {};
+  return json({
+    model: model.id,
+    default: env.TTS_VOICE || 'Adrian',
+    voices: (model.voices || []).map((v) => ({ id: v.id, gender: v.gender, description: v.description || '' })),
+  });
+}
+
+function clamp(v, lo, hi) {
+  return Math.min(hi, Math.max(lo, v));
 }
 
 // ---------- 工具函数 ----------

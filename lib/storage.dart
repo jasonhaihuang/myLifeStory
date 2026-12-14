@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -33,6 +34,16 @@ class Storage {
 
   static Future<void> delete(String id) async {
     final all = await loadAll();
+    for (final s in all.where((e) => e.id == id)) {
+      // 一起删掉这本故事的录音文件
+      for (final p in [...s.messages.map((m) => m.audioPath), s.pendingAudio]) {
+        if (p != null) {
+          try {
+            File(p).deleteSync();
+          } catch (_) {}
+        }
+      }
+    }
     all.removeWhere((e) => e.id == id);
     await _write(all);
   }

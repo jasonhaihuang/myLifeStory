@@ -4,6 +4,7 @@ import '../main.dart';
 import '../models.dart';
 import '../storage.dart';
 import 'interview_screen.dart';
+import 'settings_screen.dart';
 import 'story_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -77,7 +78,17 @@ class _HomeScreenState extends State<HomeScreen> {
             : ListView(
                 padding: const EdgeInsets.fromLTRB(20, 32, 20, 32),
                 children: [
-                  const Text('人生故事', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
+                  Row(
+                    children: [
+                      const Expanded(child: Text('人生故事', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700))),
+                      IconButton(
+                        tooltip: '声音设置',
+                        iconSize: 30,
+                        icon: const Icon(Icons.settings_outlined),
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   const Text(
                     '陪您慢慢聊一生，写成一本书。\n上篇是真实走过的路，下篇是那年没走的路。',
@@ -99,7 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   for (final s in _sessions) _SessionCard(
                     session: s,
                     onContinue: () => _open(s),
-                    onStory: s.story == null ? null : () => _openStory(s),
+                    onStory: s.versions.isEmpty ? null : () => _openStory(s),
                     onDelete: () => _confirmDelete(s),
                   ),
                 ],

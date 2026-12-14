@@ -11,6 +11,12 @@ STT_MODEL = "stt-async-v6"
 #   STT_BASE_URL = "https://api.siliconflow.cn/v1"
 #   STT_MODEL = "FunAudioLLM/SenseVoiceSmall"
 
+# 实时转写模型（边说边出字）
+RT_MODEL = "stt-rt-v6"
+# 朗读：Soniox 自然人声。TTS_VOICE 留空时 App 会自动挑一个女声，用户也可以在 App 设置里换
+TTS_MODEL = "tts-rt-v2"
+TTS_TONE = "[warm]"
+
 # 采访用快模型，写故事用强模型
 CHAT_MODEL = "claude-haiku-5-5"
 STORY_MODEL = "claude-sonnet-5-5"
