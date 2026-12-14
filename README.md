@@ -23,7 +23,7 @@ scripts/patch_android.py CI 里给安卓工程加麦克风权限等
 ## 为什么快
 
 - 采访追问用 `claude-haiku-5-5`，并且**流式**返回：第一句话一出来就显示、就开始朗读，不等整段写完。
-- 转写默认用 SiliconFlow 上的 SenseVoice（OpenAI 兼容接口），中文、方言识别好，一般一两秒。
+- 转写默认用 Soniox（`stt-async-v6`），中文识别好；转写完马上删除 Soniox 上的录音。也可以在 `worker/wrangler.toml` 切换成任何 OpenAI 兼容接口（比如 SiliconFlow 的 SenseVoice）。
 - 写故事用 `claude-sonnet-5-5`，也是流式，边写边显示。
 - 模型都在 `worker/wrangler.toml` 里改。
 
@@ -34,7 +34,7 @@ scripts/patch_android.py CI 里给安卓工程加麦克风权限等
 | 类型 | 名字 | 内容 |
 |---|---|---|
 | Secret | `ANTHROPIC_API_KEY` | Claude API key（console.anthropic.com） |
-| Secret | `STT_API_KEY` | 转写服务 key（默认 siliconflow.cn） |
+| Secret | `STT_API_KEY` | Soniox 的 API key |
 | Secret | `APP_TOKEN` | 自己随便定一串字符，App 和后端共用，防盗用 |
 | Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare 的 API token（用 “Edit Cloudflare Workers” 模板） |
 | Variable | `API_BASE` | 后端地址，部署后得到，形如 `https://life-story-api.xxx.workers.dev` |
@@ -61,6 +61,7 @@ flutter run --dart-define=API_BASE=http://10.0.2.2:8787 --dart-define=APP_TOKEN=
 
 ## 还没做的（下一步）
 
+- 改用 Soniox 实时转写（边说边出字，说完立刻就有文字，更快）
 - 暖场时上传老照片，让 AI 看照片提问
 - 故事配图、导出 PDF / 印成实体书
 - 子女远程邀请父母讲述（礼物模式）

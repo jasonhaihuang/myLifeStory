@@ -1,6 +1,6 @@
 // 人生故事 App 后端（Cloudflare Worker）
 // 作用：藏住 API key，提供三个接口给 App：
-//   POST /transcribe  录音 -> 文字（OpenAI 兼容的转写接口，默认 SiliconFlow 的 SenseVoice，中文/方言好）
+//   POST /transcribe  录音 -> 文字（默认 Soniox；也可切换成任何 OpenAI 兼容的转写接口）
 //   POST /chat        采访对话，流式返回下一句提问（快）
 //   POST /story       根据整场采访写成“上篇·真实 / 下篇·如果”的故事，流式返回
 
@@ -14,7 +14,7 @@ const STAGES = [
 ];
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors() });
     if (env.APP_TOKEN && request.headers.get('x-app-token') !== env.APP_TOKEN) {
       return json({ error: 'unauthorized' }, 401);
@@ -23,7 +23,7 @@ export default {
     try {
       if (request.method === 'GET' && pathname === '/') return json({ ok: true });
       if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
-      if (pathname === '/transcribe') return await transcribe(request, env);
+      if (pathname === '/transcribe') return await transcribe(request, env, ctx);
       if (pathname === '/chat') return await chat(await request.json(), env);
       if (pathname === '/story') return await story(await request.json(), env);
       return json({ error: 'not found' }, 404);
@@ -34,10 +34,11 @@ export default {
 };
 
 // ---------- 转写 ----------
-async function transcribe(request, env) {
+async function transcribe(request, env, ctx) {
   const form = await request.formData();
   const file = form.get('file');
   if (!file || typeof file === 'string') return json({ error: 'missing file' }, 400);
+  if ((env.STT_PROVIDER || 'soniox') === 'soniox') return await transcribeSoniox(file, env, ctx);
   const out = new FormData();
   out.append('file', file, file.name || 'audio.m4a');
   out.append('model', env.STT_MODEL || 'FunAudioLLM/SenseVoiceSmall');
@@ -52,6 +53,53 @@ async function transcribe(request, env) {
   // SenseVoice 有时会带 <|zh|><|NEUTRAL|> 之类的标签，去掉
   const text = String(data.text || '').replace(/<\|[^|]*\|>/g, '').trim();
   return json({ text });
+}
+
+// Soniox 异步转写：上传 -> 建任务 -> 轮询 -> 取文字 -> 清理
+async function transcribeSoniox(file, env, ctx) {
+  const base = 'https://api.soniox.com/v1';
+  const auth = { Authorization: `Bearer ${env.STT_API_KEY}` };
+  const call = async (path, init = {}) => {
+    const res = await fetch(base + path, { ...init, headers: { ...auth, ...(init.headers || {}) } });
+    const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.message || data?.error_message || `soniox ${res.status}`);
+    return data;
+  };
+
+  const up = new FormData();
+  up.append('file', file, file.name || 'audio.m4a');
+  const uploaded = await call('/files', { method: 'POST', body: up });
+  let tid;
+  try {
+    const created = await call('/transcriptions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: env.STT_MODEL || 'stt-async-v6',
+        file_id: uploaded.id,
+        language_hints: ['zh', 'en'],
+      }),
+    });
+    tid = created.id;
+    const deadline = Date.now() + 90_000;
+    for (;;) {
+      const t = await call(`/transcriptions/${tid}`);
+      if (t.status === 'completed') break;
+      if (t.status === 'error' || t.status === 'failed') throw new Error(t.error_message || 'soniox 转写失败');
+      if (Date.now() > deadline) throw new Error('转写超时');
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    const tr = await call(`/transcriptions/${tid}/transcript`);
+    const text = String(tr.text ?? (tr.tokens || []).map((x) => x.text).join('')).trim();
+    return json({ text });
+  } finally {
+    // 不留老人的录音在第三方服务器上
+    const cleanup = (async () => {
+      if (tid) await call(`/transcriptions/${tid}`, { method: 'DELETE' }).catch(() => {});
+      await call(`/files/${uploaded.id}`, { method: 'DELETE' }).catch(() => {});
+    })();
+    if (ctx?.waitUntil) ctx.waitUntil(cleanup);
+  }
 }
 
 // ---------- 采访对话 ----------

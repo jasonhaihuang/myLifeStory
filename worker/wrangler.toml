@@ -3,14 +3,19 @@ main = "src/index.js"
 compatibility_date = "2025-06-01"
 
 [vars]
-# 转写服务（OpenAI 兼容接口）。默认 SiliconFlow 的 SenseVoice，中文和方言识别好、速度快。
-STT_BASE_URL = "https://api.siliconflow.cn/v1"
-STT_MODEL = "FunAudioLLM/SenseVoiceSmall"
+# 转写服务：soniox（默认）或 openai（任何 OpenAI 兼容的 /audio/transcriptions 接口）
+STT_PROVIDER = "soniox"
+STT_MODEL = "stt-async-v6"
+# 换成 OpenAI 兼容接口时用，比如 SiliconFlow 的 SenseVoice：
+#   STT_PROVIDER = "openai"
+#   STT_BASE_URL = "https://api.siliconflow.cn/v1"
+#   STT_MODEL = "FunAudioLLM/SenseVoiceSmall"
+
 # 采访用快模型，写故事用强模型
 CHAT_MODEL = "claude-haiku-5-5"
 STORY_MODEL = "claude-sonnet-5-5"
 
-# 以下三个用 `npx wrangler secret put 名字` 设置，不要写在这里：
+# 以下三个用 `npx wrangler secret put 名字` 设置（或在 GitHub Secrets 里填，由部署流程写入），不要写在这里：
 #   ANTHROPIC_API_KEY  Claude 的 API key
-#   STT_API_KEY        转写服务的 key
+#   STT_API_KEY        转写服务的 key（Soniox 的 key）
 #   APP_TOKEN          自己随便定一串字符，App 里填同一串，防止别人盗用接口
