@@ -151,9 +151,10 @@ class _InterviewScreenState extends State<InterviewScreen> {
         return;
       }
       if (r.liveOk) {
-        // 实时转写正常但没听到字
-        _toast('没听清，麻烦再说一遍。');
-        File(r.path).delete().ignore();
+        // 实时转写正常但没识别出字：录音照样保留（原始资料不删），放在“我讲过的话”里
+        s.unheardAudio.add(r.path);
+        await Storage.save(s);
+        _toast('没听清，麻烦再说一遍。刚才的录音已保存。');
         return;
       }
       await _transcribeFile(r.path, r.durationMs);
@@ -173,7 +174,9 @@ class _InterviewScreenState extends State<InterviewScreen> {
       s.pendingAudio = null;
       await Storage.save(s);
       if (text.isEmpty) {
-        _toast('没听清，麻烦再说一遍。');
+        s.unheardAudio.add(path);
+        await Storage.save(s);
+        _toast('没听清，麻烦再说一遍。刚才的录音已保存。');
       } else {
         await _addAnswer(text, audioPath: path, durationMs: durationMs);
       }
@@ -188,7 +191,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
     s.messages.add(ChatMessage(
       role: 'user',
       text: text,
-      originalText: audioPath == null ? null : text,
+      originalText: text, // 原话单独留底，之后怎么改都能恢复
       stage: s.stage,
       audioPath: audioPath,
       durationMs: durationMs,

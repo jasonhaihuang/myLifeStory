@@ -105,6 +105,7 @@ class StorySession {
   final List<StoryVersion> versions;
   String? pendingAudio; // 还没整理成文字的录音，方便重试，不丢
   int pendingDurationMs;
+  final List<String> unheardAudio; // 没识别出文字的录音，也保留
   DateTime updatedAt;
 
   StorySession({
@@ -116,8 +117,10 @@ class StorySession {
     List<StoryVersion>? versions,
     this.pendingAudio,
     this.pendingDurationMs = 0,
+    List<String>? unheardAudio,
     DateTime? updatedAt,
   })  : messages = messages ?? [],
+        unheardAudio = unheardAudio ?? [],
         versions = versions ?? [],
         updatedAt = updatedAt ?? DateTime.now();
 
@@ -134,6 +137,7 @@ class StorySession {
         'versions': versions.map((v) => v.toJson()).toList(),
         'pendingAudio': pendingAudio,
         'pendingDurationMs': pendingDurationMs,
+        'unheardAudio': unheardAudio,
         'updatedAt': updatedAt.toIso8601String(),
       };
 
@@ -157,6 +161,7 @@ class StorySession {
       versions: versions,
       pendingAudio: j['pendingAudio'] as String?,
       pendingDurationMs: (j['pendingDurationMs'] as num?)?.toInt() ?? 0,
+      unheardAudio: (j['unheardAudio'] as List? ?? []).cast<String>(),
       updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? ''),
     );
   }

@@ -56,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('删除这本故事？'),
-        content: Text('「${s.narrator}」的所有聊天记录和故事都会删除，不能恢复。', style: const TextStyle(fontSize: 18)),
+        content: Text('「${s.narrator}」的所有录音、原话和故事都会删除，不能恢复。录音和原话是最珍贵的，请想清楚。', style: const TextStyle(fontSize: 18)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('不删', style: TextStyle(fontSize: 18))),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除', style: TextStyle(fontSize: 18))),

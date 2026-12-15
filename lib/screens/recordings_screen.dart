@@ -21,13 +21,19 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
   late final StorySession s = widget.session;
   final _player = AudioPlayer();
   ChatMessage? _playing;
+  String? _playingPath;
   StreamSubscription<void>? _doneSub;
 
   @override
   void initState() {
     super.initState();
     _doneSub = _player.onPlayerComplete.listen((_) {
-      if (mounted) setState(() => _playing = null);
+      if (mounted) {
+        setState(() {
+          _playing = null;
+          _playingPath = null;
+        });
+      }
     });
   }
 
@@ -45,8 +51,24 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
       return;
     }
     await _player.stop();
-    setState(() => _playing = m);
+    setState(() {
+      _playing = m;
+      _playingPath = null;
+    });
     await _player.play(DeviceFileSource(m.audioPath!));
+  }
+
+  Future<void> _togglePath(String p) async {
+    await _player.stop();
+    if (_playingPath == p) {
+      setState(() => _playingPath = null);
+      return;
+    }
+    setState(() {
+      _playing = null;
+      _playingPath = p;
+    });
+    await _player.play(DeviceFileSource(p));
   }
 
   Future<void> _edit(ChatMessage m) async {
@@ -99,7 +121,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
         ],
       ),
       body: SafeArea(
-        child: answers.isEmpty
+        child: answers.isEmpty && s.unheardAudio.isEmpty
             ? const Center(child: Text('还没有录音', style: TextStyle(fontSize: 20, color: AppColors.inkSoft)))
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
@@ -112,6 +134,25 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
                     ),
                   ),
                   ...children,
+                  if (s.unheardAudio.isNotEmpty) ...[
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(4, 24, 4, 8),
+                      child: Text('没识别出文字的录音',
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
+                    ),
+                    for (final p in s.unheardAudio)
+                      if (File(p).existsSync())
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: IconButton(
+                            iconSize: 36,
+                            color: AppColors.accent,
+                            icon: Icon(_playingPath == p ? Icons.stop_circle_rounded : Icons.play_circle_fill_rounded),
+                            onPressed: () => _togglePath(p),
+                          ),
+                          title: const Text('录音（没有文字）', style: TextStyle(fontSize: 18)),
+                        ),
+                  ],
                 ],
               ),
       ),

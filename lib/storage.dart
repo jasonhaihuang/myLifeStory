@@ -36,7 +36,7 @@ class Storage {
     final all = await loadAll();
     for (final s in all.where((e) => e.id == id)) {
       // 一起删掉这本故事的录音文件
-      for (final p in [...s.messages.map((m) => m.audioPath), s.pendingAudio]) {
+      for (final p in [...s.messages.map((m) => m.audioPath), s.pendingAudio, ...s.unheardAudio]) {
         if (p != null) {
           try {
             File(p).deleteSync();
